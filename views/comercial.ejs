@@ -29,27 +29,19 @@
           <input type="text" id="f-comprador">
         </div>
         <button id="btn-filtrar">Filtrar</button>
+        <span class="separador"></span>
+        <button id="btn-columnas" class="secundario" type="button" title="Elegir y ordenar columnas">Columnas ▾</button>
       </div>
       <div class="tabla-scroll">
         <table>
-          <thead>
-            <tr>
-              <th>F. presentación</th>
-              <th>Cliente</th>
-              <th>Obra</th>
-              <th>Categoría</th>
-              <th>Oferta</th>
-              <th>Rev</th>
-              <th>Cotizó</th>
-              <th>Toneladas</th>
-              <th>Moneda</th>
-              <th>Monto cotizado</th>
-              <th>Comprador</th>
-            </tr>
-          </thead>
+          <thead><tr id="thead-comercial"></tr></thead>
           <tbody id="tbody-comercial">
           </tbody>
         </table>
+      </div>
+      <div class="pie-tabla">
+        <span id="contador-comercial"></span>
+        <span>Tip: hacé clic en una fila para ver la ficha completa.</span>
       </div>
     </div>
   </div>
@@ -57,6 +49,8 @@
   <%- include('partials/modal-cotizacion') %>
 
   <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/tabla.js"></script>
   <script src="/js/ficha.js"></script>
   <script src="/js/comercial.js"></script>
 </body>

@@ -3,8 +3,54 @@
 // la solapa Comercial (Actualización 6).
 
 const PILL_ESTADO = { C: 'pill-c', NC: 'pill-nc', P: 'pill-p' };
+const NOMBRE_ESTADO = { C: 'Cotizado', NC: 'No cotizado', P: 'Pendiente' };
+const NOMBRE_ADJUDICADO = { 0: 'No', 1: 'Sí', 2: 'A otro proveedor', 3: 'No adjudicada a cliente', 4: 'Obra en Stand By' };
+
+// Mismo orden de columnas de siempre; las del final ("oculta: true") son
+// opcionales y se prenden desde el menú "Columnas" (ver tabla.js).
+const COLUMNAS_LISTADO = [
+  { key: 'revision', titulo: 'Rev', render: (f) => f.revision ?? 0 },
+  { key: 'fecha_limite', titulo: 'F. presentación', render: (f) => fmtFecha(f.fecha_limite), clase: (f) => claseFecha(f) },
+  { key: 'hora_cierre', titulo: 'Hora de cierre', render: (f) => escapeHtml(f.hora_cierre) },
+  { key: 'modo_entrega', titulo: 'Cotiza por', render: (f) => escapeHtml(f.modo_entrega_nombre) },
+  { key: 'cliente', titulo: 'Cliente', render: (f) => escapeHtml(f.cliente) },
+  { key: 'comprador', titulo: 'Comprador', render: (f) => escapeHtml(f.comprador) },
+  { key: 'nombre', titulo: 'Obra', render: (f) => escapeHtml(f.nombre) },
+  { key: 'categoria', titulo: 'Categoría', render: (f) => escapeHtml(f.categoria_nombre) },
+  { key: 'cotizador', titulo: 'Cotiza', render: (f) => escapeHtml(f.cotizador_iniciales) },
+  {
+    key: 'estado',
+    titulo: 'Estado',
+    render: (f) => (f.estado_codigo
+      ? `<span class="pill ${PILL_ESTADO[f.estado_codigo] || ''}" title="${NOMBRE_ESTADO[f.estado_codigo] || ''}">${escapeHtml(f.estado_codigo)}</span>`
+      : ''),
+  },
+  { key: 'numero_oferta', titulo: 'Oferta', render: (f) => escapeHtml(f.numero_oferta) },
+  { key: 'ot', titulo: 'OT', render: (f) => escapeHtml(f.ot) },
+  { key: 'toneladas', titulo: 'Ton', render: (f) => f.toneladas ?? '', claseTd: 'celda-num' },
+  { key: 'motivo_revision', titulo: 'Motivo revisión', render: (f) => escapeHtml(f.motivo_revision) },
+  { key: 'tipo_cotizacion', titulo: 'Tipo', render: (f) => (f.tipo_cotizacion ? `<span class="pill pill-${String(f.tipo_cotizacion).toLowerCase()}">${escapeHtml(f.tipo_cotizacion)}</span>` : ''), oculta: true },
+  { key: 'contacto_comprador', titulo: 'Contacto comprador', render: (f) => escapeHtml(f.contacto_comprador), oculta: true },
+  { key: 'adjudicado', titulo: 'Adjudicado', render: (f) => escapeHtml(NOMBRE_ADJUDICADO[f.adjudicado ?? 0]), oculta: true },
+  { key: 'responsable', titulo: 'Responsable seguimiento', render: (f) => escapeHtml(f.responsable_comercial_nombre), oculta: true },
+  { key: 'moneda', titulo: 'Moneda', render: (f) => escapeHtml(f.moneda), oculta: true },
+  { key: 'monto_cotizado', titulo: 'Monto cotizado', render: (f) => fmtMontoAr(f.monto_cotizado), claseTd: 'celda-num', oculta: true },
+];
+
+let tablaListado;
 
 async function iniciar() {
+  tablaListado = crearTabla({
+    clave: 'listado',
+    thead: document.getElementById('thead-cotizaciones'),
+    tbody: document.getElementById('tbody-cotizaciones'),
+    contador: document.getElementById('contador-cotizaciones'),
+    botonColumnas: document.getElementById('btn-columnas'),
+    nombreFilas: ['cotización', 'cotizaciones'],
+    columnas: COLUMNAS_LISTADO,
+    alClickFila: (fila) => abrirModal(fila),
+  });
+
   const ficha = await inicializarFicha({ alGuardar: cargarListado });
 
   poblarSelectsListado();
@@ -18,6 +64,7 @@ async function iniciar() {
   await cargarListado();
 
   document.getElementById('btn-filtrar').addEventListener('click', cargarListado);
+  enterDispara(['f-q', 'f-oferta', 'f-desde', 'f-hasta'], cargarListado);
   document.getElementById('btn-nueva').addEventListener('click', () => abrirModal(null));
   document.getElementById('btn-exportar').addEventListener('click', () => {
     window.location.href = `/api/cotizaciones/export?${armarParamsFiltro().toString()}`;
@@ -71,30 +118,13 @@ function armarParamsFiltro() {
 }
 
 async function cargarListado() {
-  const filas = await api('GET', `/api/cotizaciones?${armarParamsFiltro().toString()}`);
-  const tbody = document.getElementById('tbody-cotizaciones');
-  tbody.innerHTML = filas.map((f) => `
-    <tr data-id="${f.id}">
-      <td>${f.revision ?? 0}</td>
-      <td class="${claseFecha(f)}">${fmtFecha(f.fecha_limite)}</td>
-      <td>${escapeHtml(f.hora_cierre)}</td>
-      <td>${escapeHtml(f.modo_entrega_nombre)}</td>
-      <td>${escapeHtml(f.cliente)}</td>
-      <td>${escapeHtml(f.comprador)}</td>
-      <td>${escapeHtml(f.nombre)}</td>
-      <td>${escapeHtml(f.categoria_nombre)}</td>
-      <td>${escapeHtml(f.cotizador_iniciales)}</td>
-      <td>${f.estado_codigo ? `<span class="pill ${PILL_ESTADO[f.estado_codigo] || ''}">${f.estado_codigo}</span>` : ''}</td>
-      <td>${escapeHtml(f.numero_oferta)}</td>
-      <td>${escapeHtml(f.ot)}</td>
-      <td>${f.toneladas ?? ''}</td>
-      <td>${escapeHtml(f.motivo_revision)}</td>
-    </tr>
-  `).join('');
-
-  tbody.querySelectorAll('tr').forEach((tr) => {
-    tr.addEventListener('click', () => abrirModal(filas.find((f) => String(f.id) === tr.dataset.id)));
-  });
+  try {
+    const filas = await api('GET', `/api/cotizaciones?${armarParamsFiltro().toString()}`);
+    tablaListado.render(filas);
+  } catch (e) {
+    tablaListado.render([]);
+    toast(e.message, 'error');
+  }
 }
 
 iniciar();

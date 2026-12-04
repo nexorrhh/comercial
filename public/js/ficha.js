@@ -11,6 +11,9 @@ const ESTADO_FICHA = {
   filaSeleccionada: null,
   alGuardar: null,
   alBorrar: null,
+  // Foto de cómo estaba el formulario al abrirlo, para saber si hay cambios
+  // sin guardar antes de cerrarlo (ver hayCambiosSinGuardar).
+  snapshot: null,
 };
 
 // Actualización 11: campos de monto con formato argentino (punto de miles,
@@ -27,8 +30,30 @@ async function inicializarFicha({ alGuardar, alBorrar } = {}) {
 
   poblarSelectsFicha();
 
-  document.getElementById('btn-cerrar-modal').addEventListener('click', cerrarModal);
-  document.getElementById('form-cotizacion').addEventListener('submit', guardarCotizacion);
+  // Formas de salir de la ficha: la ✕, el botón "Cerrar", la tecla Escape o
+  // un clic en el fondo oscuro. Todas pasan por pedirCierreModal(), que
+  // pregunta antes si hay cambios sin guardar.
+  const fondo = document.getElementById('modal-fondo');
+  document.getElementById('btn-cerrar-modal').addEventListener('click', pedirCierreModal);
+  document.getElementById('btn-x-modal').addEventListener('click', pedirCierreModal);
+  // Se exige que el clic EMPIECE y TERMINE en el fondo: así, si alguien está
+  // seleccionando texto de un campo y suelta el mouse afuera, no se cierra.
+  let clicEmpezoEnFondo = false;
+  fondo.addEventListener('mousedown', (ev) => { clicEmpezoEnFondo = ev.target === fondo; });
+  fondo.addEventListener('click', (ev) => {
+    if (ev.target === fondo && clicEmpezoEnFondo) pedirCierreModal();
+    clicEmpezoEnFondo = false;
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && fondo.classList.contains('abierto') && !document.querySelector('.dialogo-fondo')) {
+      ev.preventDefault();
+      pedirCierreModal();
+    }
+  });
+  const form = document.getElementById('form-cotizacion');
+  form.addEventListener('submit', guardarCotizacion);
+  form.addEventListener('input', actualizarIndicadorCambios);
+  form.addEventListener('change', actualizarIndicadorCambios);
   document.getElementById('btn-borrar').addEventListener('click', borrarCotizacion);
   document.getElementById('btn-nueva-revision').addEventListener('click', generarRevision);
 
@@ -93,6 +118,9 @@ async function abrirModal(fila) {
   ESTADO_FICHA.filaSeleccionada = fila;
   document.getElementById('modal-error').textContent = '';
   document.getElementById('modal-titulo').textContent = fila ? `Cotización #${fila.id}` : 'Nueva cotización';
+  document.getElementById('modal-subtitulo').textContent = fila
+    ? [fila.cliente, fila.numero_oferta ? `Oferta ${fila.numero_oferta}` : null, `Rev. ${fila.revision ?? 0}`].filter(Boolean).join(' · ')
+    : 'Completá los datos y guardá';
   document.getElementById('c-id').value = fila ? fila.id : '';
 
   const set = (id, val) => { document.getElementById(id).value = val ?? ''; };
@@ -126,6 +154,22 @@ async function abrirModal(fila) {
 
   aplicarPermisosCampos(fila);
 
+  // Si el usuario no puede tocar ningún campo (p.ej. comercial mirando una
+  // cotización que no le está asignada, o rol lectura), la ficha es de sólo
+  // consulta: no tiene sentido mostrar "Guardar".
+  const algoEditable = [...document.querySelectorAll('#form-cotizacion [id^="c-"]')]
+    .some((el) => el.type !== 'hidden' && !el.disabled);
+  document.getElementById('btn-guardar').style.display = algoEditable ? '' : 'none';
+
+  ESTADO_FICHA.snapshot = JSON.stringify(leerFormulario());
+  actualizarIndicadorCambios();
+
+  const fondo = document.getElementById('modal-fondo');
+  fondo.classList.remove('cerrando');
+  fondo.classList.add('abierto');
+  document.body.classList.add('sin-scroll');
+  document.querySelector('#modal-fondo .modal-cuerpo').scrollTop = 0;
+
   document.getElementById('btn-borrar').style.display = (fila && ESTADO_FICHA.whoami.puede_borrar) ? 'inline-block' : 'none';
   document.getElementById('btn-nueva-revision').style.display = (fila && ESTADO_FICHA.whoami.puede_crear_revision) ? 'inline-block' : 'none';
 
@@ -157,6 +201,7 @@ async function abrirModal(fila) {
     `).join('');
     document.querySelectorAll('[data-abrir-revision]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        if (hayCambiosSinGuardar() && !(await confirmarDescartar())) return;
         const otraFila = await api('GET', `/api/cotizaciones/${btn.dataset.abrirRevision}`);
         abrirModal(otraFila);
       });
@@ -165,8 +210,6 @@ async function abrirModal(fila) {
     seccionHistorial.style.display = 'none';
     seccionRevisiones.style.display = 'none';
   }
-
-  document.getElementById('modal-fondo').classList.add('abierto');
 }
 
 // Actualización 5: genera una revisión nueva de la cotización abierta (copia todos
@@ -176,7 +219,17 @@ async function abrirModal(fila) {
 async function generarRevision() {
   const id = document.getElementById('c-id').value;
   if (!id) return;
-  const motivo = prompt('¿De qué se trata esta revisión? (ej: "Responder consultas del cliente")');
+  if (hayCambiosSinGuardar() && !(await dialogo({
+    titulo: 'Hay cambios sin guardar',
+    mensaje: 'La revisión nueva se copia de lo que está guardado; los cambios que hiciste en esta ficha y no guardaste no se van a copiar. ¿Seguir igual?',
+    confirmar: 'Seguir',
+  }))) return;
+  const motivo = await dialogo({
+    titulo: 'Nueva revisión',
+    mensaje: '¿De qué se trata esta revisión?',
+    confirmar: 'Generar revisión',
+    input: { placeholder: 'Ej: Responder consultas del cliente' },
+  });
   if (motivo === null) return;
   if (!motivo.trim()) {
     document.getElementById('modal-error').textContent = 'Hace falta indicar el motivo de la revisión.';
@@ -186,13 +239,56 @@ async function generarRevision() {
     const nueva = await api('POST', `/api/cotizaciones/${id}/revisiones`, { motivo_revision: motivo.trim() });
     if (ESTADO_FICHA.alGuardar) await ESTADO_FICHA.alGuardar();
     await abrirModal(nueva);
+    toast(`Se generó la revisión ${nueva.revision}`);
   } catch (e) {
     document.getElementById('modal-error').textContent = e.message;
   }
 }
 
+function hayCambiosSinGuardar() {
+  const fondo = document.getElementById('modal-fondo');
+  if (!fondo.classList.contains('abierto') || ESTADO_FICHA.snapshot === null) return false;
+  return JSON.stringify(leerFormulario()) !== ESTADO_FICHA.snapshot;
+}
+
+function actualizarIndicadorCambios() {
+  document.getElementById('cambios-pendientes').classList.toggle('visible', hayCambiosSinGuardar());
+}
+
+function confirmarDescartar() {
+  return dialogo({
+    titulo: '¿Salir sin guardar?',
+    mensaje: 'Modificaste datos de esta cotización y todavía no los guardaste. Si salís ahora, esos cambios se pierden.',
+    confirmar: 'Salir sin guardar',
+    cancelar: 'Seguir editando',
+    peligro: true,
+  });
+}
+
+// Cierre "pedido" por el usuario (✕, Cerrar, Escape, clic afuera): si hay
+// cambios sin guardar, primero confirma; si no, cierra directo.
+async function pedirCierreModal() {
+  if (hayCambiosSinGuardar()) {
+    const fondo = document.getElementById('modal-fondo');
+    fondo.classList.remove('sacudir');
+    void fondo.offsetWidth; // reinicia la animación
+    fondo.classList.add('sacudir');
+    if (!(await confirmarDescartar())) return;
+  }
+  cerrarModal();
+}
+
 function cerrarModal() {
-  document.getElementById('modal-fondo').classList.remove('abierto');
+  const fondo = document.getElementById('modal-fondo');
+  if (!fondo.classList.contains('abierto')) return;
+  ESTADO_FICHA.snapshot = null;
+  fondo.classList.remove('sacudir');
+  fondo.classList.add('cerrando');
+  document.body.classList.remove('sin-scroll');
+  setTimeout(() => {
+    // Si mientras tanto se abrió otra ficha (abrirModal saca "cerrando"), no tocar.
+    if (fondo.classList.contains('cerrando')) fondo.classList.remove('abierto', 'cerrando');
+  }, 170);
 }
 
 function leerFormulario() {
@@ -231,6 +327,9 @@ async function guardarCotizacion(ev) {
   ev.preventDefault();
   const id = document.getElementById('c-id').value;
   const cuerpo = leerFormulario();
+  const btn = document.getElementById('btn-guardar');
+  btn.disabled = true;
+  btn.textContent = 'Guardando…';
   try {
     if (id) {
       await api('PUT', `/api/cotizaciones/${id}`, cuerpo);
@@ -238,19 +337,30 @@ async function guardarCotizacion(ev) {
       await api('POST', '/api/cotizaciones', cuerpo);
     }
     cerrarModal();
+    toast(id ? 'Cambios guardados' : 'Cotización creada');
     if (ESTADO_FICHA.alGuardar) await ESTADO_FICHA.alGuardar();
   } catch (e) {
     document.getElementById('modal-error').textContent = e.message;
+    toast(e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Guardar';
   }
 }
 
 async function borrarCotizacion() {
   const id = document.getElementById('c-id').value;
   if (!id) return;
-  if (!confirm('¿Seguro que querés eliminar esta cotización? Queda registrado en el historial.')) return;
+  if (!(await dialogo({
+    titulo: 'Eliminar cotización',
+    mensaje: '¿Seguro que querés eliminar esta cotización? Queda registrado en el historial.',
+    confirmar: 'Eliminar',
+    peligro: true,
+  }))) return;
   try {
     await api('DELETE', `/api/cotizaciones/${id}`);
     cerrarModal();
+    toast('Cotización eliminada');
     if (ESTADO_FICHA.alBorrar) await ESTADO_FICHA.alBorrar();
   } catch (e) {
     document.getElementById('modal-error').textContent = e.message;

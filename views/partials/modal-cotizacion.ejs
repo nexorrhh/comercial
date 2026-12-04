@@ -1,9 +1,18 @@
 <!-- Modal de alta/edición + historial. Compartido entre Listado y Comercial
      (Actualización 6) — extraído a partial para no duplicar el formulario. -->
+<!-- Se cierra con la ✕, con "Cerrar", con Escape o haciendo clic afuera. Si hay
+     cambios sin guardar, primero pregunta (ver pedirCierreModal en ficha.js). -->
 <div class="modal-fondo" id="modal-fondo">
-  <div class="modal">
-    <h2 id="modal-titulo">Cotización</h2>
-    <form id="form-cotizacion">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <form id="form-cotizacion" class="modal-form">
+      <div class="modal-cabecera">
+        <div>
+          <h2 id="modal-titulo">Cotización</h2>
+          <div class="subtitulo" id="modal-subtitulo"></div>
+        </div>
+        <button type="button" class="btn-icono" id="btn-x-modal" aria-label="Cerrar" title="Cerrar (Esc)">✕</button>
+      </div>
+      <div class="modal-cuerpo">
       <input type="hidden" id="c-id">
       <div class="grid-2">
         <label>Obra / descripción
@@ -100,15 +109,6 @@
         <textarea id="c-observaciones" rows="3"></textarea>
       </label>
       <p class="mensaje-error" id="modal-error"></p>
-      <div class="acciones-modal">
-        <div>
-          <button type="button" class="secundario" id="btn-cerrar-modal">Cerrar</button>
-          <button type="button" class="secundario" id="btn-nueva-revision" style="display:none;">Nueva revisión</button>
-          <button type="button" class="peligro" id="btn-borrar" style="display:none;">Eliminar</button>
-        </div>
-        <button type="submit" id="btn-guardar">Guardar</button>
-      </div>
-    </form>
 
     <div id="seccion-revisiones" style="display:none; margin-top:1.5rem;">
       <h3>Historial de revisiones</h3>
@@ -120,5 +120,18 @@
       <h3>Historial de cambios (de esta revisión)</h3>
       <div id="lista-historial"></div>
     </div>
+      </div>
+      <div class="modal-pie">
+        <div>
+          <button type="button" class="peligro-suave" id="btn-borrar" style="display:none;">Eliminar</button>
+          <button type="button" class="secundario" id="btn-nueva-revision" style="display:none;">Nueva revisión</button>
+        </div>
+        <div>
+          <span class="cambios-pendientes" id="cambios-pendientes">Cambios sin guardar</span>
+          <button type="button" class="secundario" id="btn-cerrar-modal">Cerrar</button>
+          <button type="submit" id="btn-guardar">Guardar</button>
+        </div>
+      </div>
+    </form>
   </div>
 </div>

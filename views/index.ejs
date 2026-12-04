@@ -45,31 +45,20 @@
         <button id="btn-filtrar">Filtrar</button>
         <button id="btn-nueva" class="secundario">+ Nueva cotización</button>
         <button id="btn-exportar" class="secundario">Exportar a Excel</button>
+        <span class="separador"></span>
+        <button id="btn-columnas" class="secundario" type="button" title="Elegir y ordenar columnas">Columnas ▾</button>
       </div>
 
       <div class="tabla-scroll">
         <table>
-          <thead>
-            <tr>
-              <th>Rev</th>
-              <th>F. presentación</th>
-              <th>Hora de cierre</th>
-              <th>Cotiza por</th>
-              <th>Cliente</th>
-              <th>Comprador</th>
-              <th>Obra</th>
-              <th>Categoría</th>
-              <th>Cotiza</th>
-              <th>Estado</th>
-              <th>Oferta</th>
-              <th>OT</th>
-              <th>Ton</th>
-              <th>Motivo revisión</th>
-            </tr>
-          </thead>
+          <thead><tr id="thead-cotizaciones"></tr></thead>
           <tbody id="tbody-cotizaciones">
           </tbody>
         </table>
+      </div>
+      <div class="pie-tabla">
+        <span id="contador-cotizaciones"></span>
+        <span>Tip: arrastrá los títulos de las columnas para cambiarlas de lugar.</span>
       </div>
     </div>
   </div>
@@ -77,6 +66,8 @@
   <%- include('partials/modal-cotizacion') %>
 
   <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/tabla.js"></script>
   <script src="/js/ficha.js"></script>
   <script src="/js/listado.js"></script>
 </body>

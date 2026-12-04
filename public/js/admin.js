@@ -17,32 +17,56 @@ async function cargarUsuarios() {
 
   document.querySelectorAll('[data-toggle]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await api('PUT', `/api/usuarios/${btn.dataset.toggle}`, { activo: btn.dataset.activo === '1' ? 0 : 1 });
-      cargarUsuarios();
+      try {
+        await api('PUT', `/api/usuarios/${btn.dataset.toggle}`, { activo: btn.dataset.activo === '1' ? 0 : 1 });
+        toast(btn.dataset.activo === '1' ? 'Usuario desactivado' : 'Usuario activado');
+        cargarUsuarios();
+      } catch (e) {
+        toast(e.message, 'error');
+      }
     });
   });
 
   document.querySelectorAll('[data-email]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const nuevo = prompt('Email real para este usuario:', btn.dataset.emailActual);
+      const nuevo = await dialogo({
+        titulo: 'Cambiar email',
+        mensaje: 'Email real para este usuario:',
+        confirmar: 'Guardar',
+        input: { tipo: 'email', valor: btn.dataset.emailActual },
+      });
       if (!nuevo || nuevo === btn.dataset.emailActual) return;
       try {
         await api('PUT', `/api/usuarios/${btn.dataset.email}`, { email: nuevo.trim() });
-        alert('Email actualizado. Como no le pusiste una contraseña nueva, va a tener que crear la suya la próxima vez que intente entrar.');
+        await dialogo({
+          titulo: 'Email actualizado',
+          mensaje: 'Como no le pusiste una contraseña nueva, va a tener que crear la suya la próxima vez que intente entrar.',
+          confirmar: 'Entendido',
+          cancelar: null,
+        });
         cargarUsuarios();
       } catch (e) {
-        alert(e.message);
+        toast(e.message, 'error');
       }
     });
   });
 
   document.querySelectorAll('[data-clave]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const nueva = prompt('Nueva contraseña para este usuario:');
+      const nueva = await dialogo({
+        titulo: 'Cambiar contraseña',
+        mensaje: 'Nueva contraseña para este usuario:',
+        confirmar: 'Guardar',
+        input: { tipo: 'password' },
+      });
       if (!nueva) return;
-      await api('PUT', `/api/usuarios/${btn.dataset.clave}`, { password: nueva });
-      alert('Contraseña actualizada.');
-      cargarUsuarios();
+      try {
+        await api('PUT', `/api/usuarios/${btn.dataset.clave}`, { password: nueva });
+        toast('Contraseña actualizada');
+        cargarUsuarios();
+      } catch (e) {
+        toast(e.message, 'error');
+      }
     });
   });
 }
@@ -60,6 +84,7 @@ async function crearUsuario() {
     document.getElementById('u-email').value = '';
     document.getElementById('u-nombre').value = '';
     document.getElementById('u-password').value = '';
+    toast('Usuario creado');
     cargarUsuarios();
   } catch (e) {
     errorEl.textContent = e.message;
